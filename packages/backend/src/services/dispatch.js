@@ -13,10 +13,14 @@ function findNearbyCouriers(lat, lng, maxRadiusKm = 15) {
     .sort((a, b) => a.distance_to_pickup_km - b.distance_to_pickup_km);
 }
 
-function dispatchOrderToNearbyCouriers(order, io) {
+/**
+ * Auto-dispatching with configurable 15-25s countdown timer per offer.
+ */
+function dispatchOrderToNearbyCouriers(order, io, countdownSeconds = 20) {
   const candidates = findNearbyCouriers(order.pickup_lat, order.pickup_lng, 25);
   const offers = [];
-  const expiresAt = new Date(Date.now() + 90 * 1000).toISOString();
+  const ttl = Math.min(25, Math.max(15, Number(countdownSeconds) || 20));
+  const expiresAt = new Date(Date.now() + ttl * 1000).toISOString();
 
   for (const courier of candidates.slice(0, 5)) {
     const offer = {
@@ -30,6 +34,7 @@ function dispatchOrderToNearbyCouriers(order, io) {
       distance_to_pickup_km: courier.distance_to_pickup_km,
       offered_payout_lyd: order.courier_payout_lyd,
       tip_lyd: order.tip_lyd,
+      countdown_seconds: ttl,
       status: 'OFFERED',
       expires_at: expiresAt,
       created_at: new Date().toISOString(),
@@ -45,9 +50,39 @@ function dispatchOrderToNearbyCouriers(order, io) {
 
   db.commit();
   if (offers.length > 0) {
-    emitWebhook('dispatch.offered', { order_id: order.id, offers_count: offers.length }).catch(() => {});
+    emitWebhook('dispatch.offered', { order_id: order.id, offers_count: offers.length, ttl }).catch(() => {});
   }
   return offers;
 }
 
-module.exports = { findNearbyCouriers, dispatchOrderToNearbyCouriers };
+/**
+ * Smart Batching: finds 2+ pending/ready orders from the same merchant or zone
+ * heading in the same area so a single courier can deliver them together.
+ */
+function suggestSmartBatches() {
+  const eligible = db.data.orders.filter((o) =>
+    ['PENDING_MERCHANT', 'ACCEPTED_BY_MERCHANT', 'PREPARING', 'READY_FOR_PICKUP'].includes(o.status) &&
+    !o.courier_id
+  );
+  const groups = {};
+  for (const order of eligible) {
+    const key = `${order.zone_id}:${order.merchant_id}`;
+    if (!groups[key]) groups[key] = [];
+    groups[key].push(order);
+  }
+  return Object.entries(groups)
+    .filter(([, list]) => list.length >= 2)
+    .map(([key, list]) => ({
+      batch_key: key,
+      merchant_id: list[0].merchant_id,
+      merchant_name_ar: list[0].merchant_name_ar,
+      zone_id: list[0].zone_id,
+      order_ids: list.map((o) => o.id),
+      order_numbers: list.map((o) => o.order_number),
+      combined_payout_lyd: Number(
+        list.reduce((s, o) => s + Number(o.courier_payout_lyd || 0), 0).toFixed(2)
+      ),
+    }));
+}
+
+module.exports = { findNearbyCouriers, dispatchOrderToNearbyCouriers, suggestSmartBatches };
