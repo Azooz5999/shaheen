@@ -40,7 +40,6 @@ async function ensureDemoToken(role) {
       return data.token;
     }
   } catch (_) {}
-  // Fallback for default ADMIN password in dev
   if (role === 'ADMIN') {
     const res = await fetch(`${API_BASE}/auth/login`, {
       method: 'POST',
@@ -69,6 +68,85 @@ function setupTabs() {
       if (view === 'merchant') await loadMerchantView();
       if (view === 'admin') await loadAdminView();
     });
+  });
+}
+
+function setupAuthForms() {
+  const custMsg = document.getElementById('custAuthMsg');
+  const drvMsg = document.getElementById('drvAuthMsg');
+
+  document.getElementById('custRegisterBtn').addEventListener('click', async () => {
+    try {
+      const data = await api('/auth/register', {
+        method: 'POST',
+        body: JSON.stringify({
+          role: 'CUSTOMER',
+          full_name: document.getElementById('custName').value.trim(),
+          phone: document.getElementById('custPhone').value.trim(),
+          password: document.getElementById('custPass').value,
+        }),
+      });
+      state.tokensByRole.CUSTOMER = data.token;
+      custMsg.textContent = `${data.message}${data.dev_otp ? ` (كود التجربة: ${data.dev_otp})` : ''}`;
+    } catch (err) {
+      custMsg.textContent = err.message;
+    }
+  });
+
+  document.getElementById('custSendOtpBtn').addEventListener('click', async () => {
+    try {
+      const data = await api('/auth/otp/send', {
+        method: 'POST',
+        body: JSON.stringify({ phone: document.getElementById('custPhone').value.trim() }),
+      });
+      custMsg.textContent = `تم إرسال رمز التحقق${data.dev_otp ? ` (كود التجربة: ${data.dev_otp})` : ''}`;
+    } catch (err) {
+      custMsg.textContent = err.message;
+    }
+  });
+
+  document.getElementById('custVerifyOtpBtn').addEventListener('click', async () => {
+    try {
+      const data = await api('/auth/otp/verify', {
+        method: 'POST',
+        body: JSON.stringify({
+          phone: document.getElementById('custPhone').value.trim(),
+          code: document.getElementById('custOtpCode').value.trim(),
+        }),
+      });
+      state.tokensByRole.CUSTOMER = data.token;
+      custMsg.textContent = 'تم تأكيد رقم الهاتف بنجاح!';
+    } catch (err) {
+      custMsg.textContent = err.message;
+    }
+  });
+
+  document.getElementById('drvRegisterBtn').addEventListener('click', async () => {
+    try {
+      const vFile = document.getElementById('drvVehiclePhoto').files[0];
+      const pFile = document.getElementById('drvPassportPhoto').files[0];
+      if (!vFile || !pFile) {
+        drvMsg.textContent = 'لازم ترفع صورة المركبة وصورة الجواز أولاً!';
+        return;
+      }
+      const data = await api('/auth/register', {
+        method: 'POST',
+        body: JSON.stringify({
+          role: 'COURIER',
+          full_name: document.getElementById('drvName').value.trim(),
+          phone: document.getElementById('drvPhone').value.trim(),
+          password: document.getElementById('drvPass').value,
+          vehicle: document.getElementById('drvVehicle').value,
+          plate_number: document.getElementById('drvPlate').value.trim(),
+          vehicle_photo: vFile.name,
+          passport_photo: pFile.name,
+        }),
+      });
+      state.tokensByRole.COURIER = data.token;
+      drvMsg.textContent = data.message;
+    } catch (err) {
+      drvMsg.textContent = err.message;
+    }
   });
 }
 
@@ -286,7 +364,7 @@ async function loadMerchantView() {
       </div>`
         )
         .join('')
-    : '<p class="muted">لا توجد طلبات واردة حالياً. أنشئ طلباً من تبويب العميل.</p>';
+    : '<p class="muted">لا توجد طلبات واردة حالياً. أنشئ طلباً من تبويب الطلب.</p>';
 }
 
 window.updateOrderStatus = async (orderId, status, role) => {
@@ -353,6 +431,7 @@ async function loadAdminView() {
 
 document.addEventListener('DOMContentLoaded', async () => {
   setupTabs();
+  setupAuthForms();
   await loadCatalog();
   await refreshQuote();
 

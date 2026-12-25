@@ -1,0 +1,12 @@
+{
+  "name": "شاهين (Shaheen) - التوصيل الذكي",
+  "short_name": "شاهين",
+  "description": "منصة التوصيل السريعة في ليبيا - عملاء، مناديب، متاجر، وإدارة كاملة",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0b0f17",
+  "theme_color": "#0066ff",
+  "lang": "ar",
+  "dir": "rtl",
+  "orientation": "portrait"
+}
