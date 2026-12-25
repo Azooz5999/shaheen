@@ -1,0 +1,366 @@
+const API_BASE = '/api';
+
+const state = {
+  zones: [],
+  merchants: [],
+  cart: [],
+  selectedMerchantId: null,
+  token: null,
+  tokensByRole: {},
+};
+
+async function api(path, options = {}, role = 'CUSTOMER') {
+  const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+  const token = state.tokensByRole[role] || state.token;
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+
+async function ensureDemoToken(role) {
+  if (state.tokensByRole[role]) return state.tokensByRole[role];
+  const creds = {
+    ADMIN: { email: 'owner@shaheen.ly', password: 'ChangeMe@Shaheen2026' },
+    MERCHANT: { email: 'jabal@shaheen.ly', password: '123456' },
+    COURIER: { email: 'ahmed.rider@shaheen.ly', password: '123456' },
+    CUSTOMER: { email: 'salem@shaheen.ly', password: '123456' },
+  }[role];
+  try {
+    const res = await fetch(`${API_BASE}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(creds),
+    });
+    const data = await res.json();
+    if (res.ok && data.token) {
+      state.tokensByRole[role] = data.token;
+      return data.token;
+    }
+  } catch (_) {}
+  // Fallback for default ADMIN password in dev
+  if (role === 'ADMIN') {
+    const res = await fetch(`${API_BASE}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'owner@shaheen.ly', password: 'Shaheen@2026' }),
+    });
+    const data = await res.json();
+    if (res.ok && data.token) {
+      state.tokensByRole.ADMIN = data.token;
+      return data.token;
+    }
+  }
+  return null;
+}
+
+function setupTabs() {
+  document.querySelectorAll('#roleTabs .tab').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      document.querySelectorAll('#roleTabs .tab').forEach((b) => b.classList.remove('active'));
+      document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
+      btn.classList.add('active');
+      const view = btn.dataset.view;
+      document.getElementById(`view-${view}`).classList.add('active');
+
+      if (view === 'courier') await loadCourierView();
+      if (view === 'merchant') await loadMerchantView();
+      if (view === 'admin') await loadAdminView();
+    });
+  });
+}
+
+async function loadCatalog() {
+  const [{ zones }, { merchants }] = await Promise.all([
+    api('/catalog/zones'),
+    api('/catalog/merchants'),
+  ]);
+  state.zones = zones;
+  state.merchants = merchants;
+
+  const zoneSelect = document.getElementById('zoneFilter');
+  zoneSelect.innerHTML = `<option value="">كل المدن الليبية</option>` +
+    zones.map((z) => `<option value="${z.id}">${z.city_name_ar}</option>`).join('');
+
+  renderMerchants();
+}
+
+function renderMerchants() {
+  const zoneId = document.getElementById('zoneFilter').value;
+  const q = document.getElementById('searchInput').value.trim().toLowerCase();
+
+  const filtered = state.merchants.filter((m) => {
+    if (zoneId && m.zone_id !== zoneId) return false;
+    if (q && !m.name_ar.toLowerCase().includes(q) && !m.items.some((i) => i.name_ar.toLowerCase().includes(q))) {
+      return false;
+    }
+    return true;
+  });
+
+  const el = document.getElementById('merchantsList');
+  el.innerHTML = filtered
+    .map(
+      (m) => `
+      <div class="card">
+        <div class="row space-between">
+          <h3>${m.name_ar}</h3>
+          <span class="pill">★ ${m.rating_avg}</span>
+        </div>
+        <p class="muted">${m.category} • ${m.address_text} • التحضير: ${m.avg_prep_minutes} د</p>
+        <div>
+          ${m.items
+            .map(
+              (item) => `
+            <div class="item-row">
+              <div>
+                <div>${item.name_ar}</div>
+                <div class="muted">${item.price_lyd} د.ل</div>
+              </div>
+              <button class="btn primary" onclick="addToCart('${m.id}','${item.id}')">+ إضافة</button>
+            </div>`
+            )
+            .join('')}
+        </div>
+      </div>`
+    )
+    .join('');
+}
+
+window.addToCart = async (merchantId, itemId) => {
+  if (state.selectedMerchantId && state.selectedMerchantId !== merchantId) {
+    state.cart = [];
+  }
+  state.selectedMerchantId = merchantId;
+  const merchant = state.merchants.find((m) => m.id === merchantId);
+  const item = merchant.items.find((i) => i.id === itemId);
+  const existing = state.cart.find((c) => c.item_id === itemId);
+  if (existing) existing.quantity += 1;
+  else state.cart.push({ item_id: item.id, name_ar: item.name_ar, price_lyd: item.price_lyd, quantity: 1 });
+  renderCart();
+  await refreshQuote();
+};
+
+function renderCart() {
+  const el = document.getElementById('cartItems');
+  if (!state.cart.length) {
+    el.innerHTML = 'السلة فارغة — أضف أصنافاً من المتاجر.';
+    return;
+  }
+  el.innerHTML = state.cart
+    .map(
+      (c) => `
+      <div class="item-row">
+        <div>${c.name_ar} × ${c.quantity}</div>
+        <div>${(c.price_lyd * c.quantity).toFixed(2)} د.ل</div>
+      </div>`
+    )
+    .join('');
+}
+
+async function refreshQuote() {
+  const box = document.getElementById('quoteBox');
+  if (!state.cart.length || !state.selectedMerchantId) {
+    box.innerHTML = '<span class="muted">أضف أصنافاً لعرض سعر التوصيل الديناميكي</span>';
+    return;
+  }
+  const subtotal = state.cart.reduce((s, i) => s + i.price_lyd * i.quantity, 0);
+  const { quote } = await api('/orders/quote', {
+    method: 'POST',
+    body: JSON.stringify({
+      merchant_id: state.selectedMerchantId,
+      vehicle_type: document.getElementById('vehicleSelect').value,
+      tip_lyd: Number(document.getElementById('tipInput').value || 0),
+      promo_code: document.getElementById('promoInput').value.trim(),
+      subtotal_lyd: subtotal,
+    }),
+  });
+
+  box.innerHTML = `
+    <div class="quote-line"><span>المسافة المقدّرة</span><span>${quote.distance_km} كم</span></div>
+    <div class="quote-line"><span>الوقت المتوقع</span><span>${quote.eta_minutes} دقيقة</span></div>
+    <div class="quote-line"><span>مضاعف الذروة</span><span>×${quote.surge_multiplier}</span></div>
+    <div class="quote-line"><span>قيمة الطلب</span><span>${quote.subtotal_lyd.toFixed(2)} د.ل</span></div>
+    <div class="quote-line"><span>رسوم التوصيل</span><span>${quote.delivery_fee_lyd.toFixed(2)} د.ل</span></div>
+    <div class="quote-line"><span>إكرامية المندوب (100%)</span><span>${quote.tip_lyd.toFixed(2)} د.ل</span></div>
+    <div class="quote-line"><span>الخصم</span><span>-${quote.discount_lyd.toFixed(2)} د.ل</span></div>
+    <div class="quote-line quote-total"><span>الإجمالي</span><span>${quote.total_lyd.toFixed(2)} د.ل</span></div>
+  `;
+}
+
+async function placeOrder() {
+  if (!state.cart.length) return alert('السلة فارغة!');
+  await ensureDemoToken('CUSTOMER');
+  const statusEl = document.getElementById('customerOrderStatus');
+  try {
+    const { order } = await api(
+      '/orders',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          merchant_id: state.selectedMerchantId,
+          items: state.cart,
+          dropoff_address: document.getElementById('addressInput').value,
+          vehicle_type: document.getElementById('vehicleSelect').value,
+          payment_method: document.getElementById('paymentSelect').value,
+          tip_lyd: Number(document.getElementById('tipInput').value || 0),
+          promo_code: document.getElementById('promoInput').value.trim(),
+        }),
+      },
+      'CUSTOMER'
+    );
+    state.cart = [];
+    renderCart();
+    await refreshQuote();
+    statusEl.textContent = `تم إنشاء الطلب ${order.order_number} بنجاح! الإجمالي: ${order.total_lyd} د.ل`;
+  } catch (err) {
+    statusEl.textContent = err.message;
+  }
+}
+
+async function loadCourierView() {
+  await ensureDemoToken('COURIER');
+  const { offers, courier } = await api('/courier/offers', {}, 'COURIER');
+  const { orders } = await api('/orders', {}, 'COURIER');
+  document.getElementById('courierBalance').textContent = `الرصيد: ${Number(courier?.wallet_balance_lyd || 0).toFixed(2)} د.ل`;
+
+  document.getElementById('courierOffers').innerHTML = offers.length
+    ? offers
+        .map(
+          (o) => `
+      <div class="mini-card">
+        <div class="row space-between">
+          <strong>${o.order_number}</strong>
+          <span class="pill">${o.offered_payout_lyd} د.ل</span>
+        </div>
+        <p class="muted">${o.dropoff_address} • ${o.distance_km} كم • إكرامية: ${o.tip_lyd} د.ل</p>
+        <div class="row">
+          <button class="btn success" onclick="respondOffer('${o.id}','ACCEPT')">قبول</button>
+          <button class="btn danger" onclick="respondOffer('${o.id}','REJECT')">رفض</button>
+        </div>
+      </div>`
+        )
+        .join('')
+    : '<p class="muted">لا توجد عروض حالياً. اقبل طلباً من بوابة المتجر لإرساله للمندوبين.</p>';
+
+  document.getElementById('courierOrders').innerHTML = orders.length
+    ? orders
+        .map(
+          (o) => `
+      <div class="mini-card">
+        <div class="row space-between"><strong>${o.order_number}</strong><span class="pill">${o.status}</span></div>
+        <p class="muted">${o.dropoff_address} • صافي المندوب: ${o.courier_payout_lyd} د.ل</p>
+        <div class="row">
+          <button class="btn primary" onclick="updateOrderStatus('${o.id}','PICKED_UP','COURIER')">تم الاستلام</button>
+          <button class="btn success" onclick="updateOrderStatus('${o.id}','DELIVERED','COURIER')">تم التوصيل</button>
+        </div>
+      </div>`
+        )
+        .join('')
+    : '<p class="muted">لا توجد طلبات مسندة.</p>';
+}
+
+window.respondOffer = async (offerId, action) => {
+  await api(`/courier/offers/${offerId}/respond`, { method: 'POST', body: JSON.stringify({ action }) }, 'COURIER');
+  await loadCourierView();
+};
+
+async function loadMerchantView() {
+  await ensureDemoToken('MERCHANT');
+  const { orders } = await api('/orders', {}, 'MERCHANT');
+  document.getElementById('merchantOrders').innerHTML = orders.length
+    ? orders
+        .map(
+          (o) => `
+      <div class="mini-card">
+        <div class="row space-between">
+          <strong>${o.order_number} — ${o.merchant_name_ar}</strong>
+          <span class="pill">${o.status}</span>
+        </div>
+        <p class="muted">قيمة الأصناف: ${o.subtotal_lyd} د.ل • صافي المتجر: ${o.merchant_net_lyd} د.ل • الدفع: ${o.payment_method}</p>
+        <div class="row wrap">
+          <button class="btn primary" onclick="updateOrderStatus('${o.id}','ACCEPTED_BY_MERCHANT','MERCHANT')">قبول الطلب وإرسال للمندوب</button>
+          <button class="btn success" onclick="updateOrderStatus('${o.id}','READY_FOR_PICKUP','MERCHANT')">جاهز للاستلام</button>
+        </div>
+      </div>`
+        )
+        .join('')
+    : '<p class="muted">لا توجد طلبات واردة حالياً. أنشئ طلباً من تبويب العميل.</p>';
+}
+
+window.updateOrderStatus = async (orderId, status, role) => {
+  await ensureDemoToken(role);
+  await api(`/orders/${orderId}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }, role);
+  if (role === 'MERCHANT') await loadMerchantView();
+  if (role === 'COURIER') await loadCourierView();
+};
+
+async function loadAdminView() {
+  await ensureDemoToken('ADMIN');
+  const data = await api('/admin/overview', {}, 'ADMIN');
+  const s = data.stats;
+
+  document.getElementById('adminStats').innerHTML = [
+    ['إجمالي الطلبات', s.total_orders],
+    ['الطلبات النشطة', s.active_orders],
+    ['إجمالي المبيعات (GMV)', `${s.gmv_lyd} د.ل`],
+    ['أرباح المنصة', `${s.platform_revenue_lyd} د.ل`],
+    ['مستحقات المناديب', `${s.courier_payouts_lyd} د.ل`],
+    ['المناديب المتصلون', s.online_couriers],
+  ]
+    .map(
+      ([label, value]) => `
+    <div class="stat-card">
+      <div class="stat-label">${label}</div>
+      <div class="stat-value">${value}</div>
+    </div>`
+    )
+    .join('');
+
+  document.getElementById('adminSettings').innerHTML = `
+    <div class="quote-line"><span>عمولة المتاجر الافتراضية</span><strong>${data.settings.default_merchant_commission_pct}%</strong></div>
+    <div class="quote-line"><span>نسبة المنصة من التوصيل</span><strong>${data.settings.default_delivery_platform_cut_pct}%</strong></div>
+    <div class="quote-line"><span>نسبة الإكرامية للمندوب</span><strong>${data.settings.tip_to_rider_pct}%</strong></div>
+    <div class="quote-line"><span>العملة</span><strong>${data.settings.currency}</strong></div>
+  `;
+
+  document.getElementById('adminLedger').innerHTML = data.recent_ledger.length
+    ? data.recent_ledger
+        .map(
+          (l) => `
+      <div class="item-row">
+        <div>
+          <div>${l.description || l.entry_type}</div>
+          <div class="muted">${l.entry_type}</div>
+        </div>
+        <strong>${l.amount_lyd} ${l.currency}</strong>
+      </div>`
+        )
+        .join('')
+    : '<p class="muted">لا توجد قيود مالية بعد — أكمل توصيل طلب لتسجيل القيود.</p>';
+
+  document.getElementById('adminZones').innerHTML = data.zones
+    .map(
+      (z) => `
+    <div class="mini-card">
+      <strong>${z.city_name_ar} (${z.zone_code})</strong>
+      <p class="muted">أساسي: ${z.base_fare_lyd} د.ل • لكل كم: ${z.per_km_rate_lyd} د.ل • الذروة: ×${z.surge_multiplier}</p>
+    </div>`
+    )
+    .join('');
+}
+
+document.addEventListener('DOMContentLoaded', async () => {
+  setupTabs();
+  await loadCatalog();
+  await refreshQuote();
+
+  document.getElementById('zoneFilter').addEventListener('change', renderMerchants);
+  document.getElementById('searchInput').addEventListener('input', renderMerchants);
+  ['vehicleSelect', 'tipInput', 'promoInput'].forEach((id) => {
+    document.getElementById(id).addEventListener('change', refreshQuote);
+    document.getElementById(id).addEventListener('input', refreshQuote);
+  });
+  document.getElementById('placeOrderBtn').addEventListener('click', placeOrder);
+});

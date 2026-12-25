@@ -1,0 +1,11 @@
+{
+  "name": "shaheen-delivery-platform",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Shaheen (شاهين) - End-to-end delivery platform for Libya with dynamic pricing, real-time dispatch, Arabic RTL multi-role UI, and full owner/admin control.",
+  "scripts": {
+    "start": "node packages/backend/src/server.js",
+    "dev": "node --watch packages/backend/src/server.js",
+    "install:backend": "npm --prefix packages/backend install"
+  }
+}

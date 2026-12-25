@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>شاهين (Shaheen) — منصة التوصيل الذكية في ليبيا</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">ش</div>
+      <div>
+        <div class="brand-title">شاهين <span>Shaheen</span></div>
+        <div class="brand-sub">توصيل سريع • تسعير ديناميكي • تحكم كامل</div>
+      </div>
+    </div>
+
+    <nav class="role-tabs" id="roleTabs">
+      <button class="tab active" data-view="customer">العميل</button>
+      <button class="tab" data-view="courier">المندوب</button>
+      <button class="tab" data-view="merchant">المتجر</button>
+      <button class="tab" data-view="admin">الإدارة (المالك)</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <!-- CUSTOMER VIEW -->
+    <section id="view-customer" class="view active">
+      <div class="grid-main">
+        <div>
+          <div class="card hero">
+            <h2>اطلب من متاجرك ومطاعمك في ليبيا</h2>
+            <p>رسوم التوصيل تُحسب تلقائياً حسب المسافة، المركبة، وقت الذروة، والمدينة — مع إكرامية 100% للمندوب.</p>
+            <div class="row wrap">
+              <select id="zoneFilter" class="input">
+                <option value="">كل المدن</option>
+              </select>
+              <input id="searchInput" class="input" placeholder="ابحث عن متجر أو منتج..." />
+            </div>
+          </div>
+
+          <div id="merchantsList" class="cards-grid"></div>
+        </div>
+
+        <aside class="card cart-panel">
+          <h3>سلة الطلب</h3>
+          <div id="cartItems" class="cart-list">السلة فارغة — أضف أصنافاً من المتاجر.</div>
+
+          <div class="form-group">
+            <label>وسيلة التوصيل</label>
+            <select id="vehicleSelect" class="input">
+              <option value="MOTORCYCLE">دراجة نارية</option>
+              <option value="CAR">سيارة</option>
+              <option value="BICYCLE">دراجة هوائية</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>طريقة الدفع</label>
+            <select id="paymentSelect" class="input">
+              <option value="COD">الدفع عند الاستلام (كاش)</option>
+              <option value="BANK_TRANSFER">تحويل مصرفي محلي</option>
+              <option value="LOCAL_WALLET">محفظة إلكترونية محلية</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>إكرامية المندوب (100% للمندوب) د.ل</label>
+            <input id="tipInput" type="number" min="0" value="0" class="input" />
+          </div>
+          <div class="form-group">
+            <label>كود الخصم</label>
+            <input id="promoInput" placeholder="مثال: SHAHEEN10" class="input" />
+          </div>
+          <div class="form-group">
+            <label>عنوان التوصيل</label>
+            <input id="addressInput" value="مزدة - وسط المدينة قرب السوق" class="input" />
+          </div>
+
+          <div id="quoteBox" class="quote-box"></div>
+          <button id="placeOrderBtn" class="btn primary full">تأكيد الطلب الآن</button>
+          <div id="customerOrderStatus" class="status-note"></div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- COURIER VIEW -->
+    <section id="view-courier" class="view">
+      <div class="card row space-between wrap">
+        <div>
+          <h2>لوحة المندوب</h2>
+          <p class="muted">استلم عروض التوصيل القريبة، وافق أو ارفض، وتابع محفظتك.</p>
+        </div>
+        <div class="row">
+          <span id="courierBalance" class="pill">الرصيد: 0.00 د.ل</span>
+          <button id="toggleOnlineBtn" class="btn primary">متاح الآن</button>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3>عروض التوصيل القريبة</h3>
+          <div id="courierOffers" class="stack">لا توجد عروض حالياً.</div>
+        </div>
+        <div class="card">
+          <h3>طلباتي النشطة</h3>
+          <div id="courierOrders" class="stack">لا توجد طلبات مسندة.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MERCHANT VIEW -->
+    <section id="view-merchant" class="view">
+      <div class="card">
+        <h2>بوابة المتجر / المطعم</h2>
+        <p class="muted">استقبل الطلبات، حدّد وقت التحضير، وأرسل الطلب تلقائياً لأقرب مندوب.</p>
+        <div id="merchantOrders" class="stack">لا توجد طلبات واردة حالياً.</div>
+      </div>
+    </section>
+
+    <!-- ADMIN VIEW -->
+    <section id="view-admin" class="view">
+      <div class="card hero-admin">
+        <h2>لوحة المالك (Super Admin) — تحكم كامل 100%</h2>
+        <p>مراقبة الإيرادات، سجل العمليات (Ledger)، العمولات، المناطق، الكوبونات، والـ Webhooks.</p>
+      </div>
+
+      <div id="adminStats" class="stats-grid"></div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3>إعدادات التسعير والعمولات</h3>
+          <div id="adminSettings" class="stack"></div>
+        </div>
+        <div class="card">
+          <h3>سجل الإيرادات (Ledger)</h3>
+          <div id="adminLedger" class="stack">لا توجد قيود مالية بعد.</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>المناطق والمدن الليبية</h3>
+        <div id="adminZones" class="cards-grid"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
