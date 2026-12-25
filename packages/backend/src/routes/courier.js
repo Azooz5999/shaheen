@@ -88,4 +88,40 @@ router.get('/wallet', authenticate, requireRole('COURIER', 'ADMIN'), (req, res) 
   });
 });
 
+router.get('/subscriptions', authenticate, requireRole('COURIER', 'ADMIN'), (req, res) => {
+  const courier = getCourierForUser(req.user);
+  const plans = [
+    { id: 'plan_weekly', name_ar: 'شاهين برو — أسبوعي', price_lyd: 25, days: 7, commission_pct: 0 },
+    { id: 'plan_monthly', name_ar: 'شاهين برو — شهري', price_lyd: 80, days: 30, commission_pct: 0 },
+  ];
+  return res.json({
+    plans,
+    active_subscription: courier?.subscription || null,
+  });
+});
+
+router.post('/subscriptions/activate', authenticate, requireRole('COURIER', 'ADMIN'), (req, res) => {
+  const courier = getCourierForUser(req.user);
+  if (!courier) return res.status(404).json({ error: 'ملف السائق غير موجود' });
+  const { plan_id = 'plan_monthly' } = req.body;
+  const days = plan_id === 'plan_weekly' ? 7 : 30;
+  const price_lyd = plan_id === 'plan_weekly' ? 25 : 80;
+  const expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+
+  courier.subscription = {
+    plan_id,
+    price_lyd,
+    commission_pct: 0,
+    status: 'ACTIVE',
+    started_at: new Date().toISOString(),
+    expires_at: expiresAt,
+  };
+  db.commit();
+  return res.json({
+    ok: true,
+    subscription: courier.subscription,
+    message: `تم تفعيل اشتراك السائق (${days} يوم) بعمولة 0%!`,
+  });
+});
+
 module.exports = router;

@@ -48,6 +48,7 @@ function calculateDeliveryQuote({
   tipLyd = 0,
   subtotalLyd = 0,
   merchantCommissionPct = null,
+  driverHasSubscription = false,
 }) {
   const zone =
     db.data.zones.find((z) => z.id === zoneId) ||
@@ -74,7 +75,10 @@ function calculateDeliveryQuote({
   );
 
   const cleanTip = round2(Math.max(0, Number(tipLyd) || 0));
-  const platformDeliveryCutPct = Number(db.data.settings.default_delivery_platform_cut_pct ?? 20);
+  const transparentServiceFeeLyd = round2(Number(db.data.settings.transparent_service_fee_lyd ?? 1.0));
+  const platformDeliveryCutPct = driverHasSubscription
+    ? 0
+    : Number(db.data.settings.default_delivery_platform_cut_pct ?? 20);
   const tipToRiderPct = Number(db.data.settings.tip_to_rider_pct ?? 100);
 
   const platformDeliveryCutLyd = round2(deliveryFeeLyd * (platformDeliveryCutPct / 100));
@@ -99,6 +103,8 @@ function calculateDeliveryQuote({
     eta_minutes: etaMinutes,
     surge_multiplier: surgeMultiplier,
     delivery_fee_lyd: deliveryFeeLyd,
+    transparent_service_fee_lyd: transparentServiceFeeLyd,
+    driver_subscription_applied: Boolean(driverHasSubscription),
     tip_lyd: cleanTip,
     courier_base_payout_lyd: courierBasePayoutLyd,
     courier_payout_lyd: courierTotalPayoutLyd,
@@ -106,7 +112,7 @@ function calculateDeliveryQuote({
     merchant_commission_pct: commissionPct,
     merchant_commission_lyd: merchantCommissionLyd,
     merchant_net_lyd: merchantNetLyd,
-    platform_total_revenue_lyd: round2(platformDeliveryCutLyd + merchantCommissionLyd),
+    platform_total_revenue_lyd: round2(platformDeliveryCutLyd + merchantCommissionLyd + transparentServiceFeeLyd),
   };
 }
 
