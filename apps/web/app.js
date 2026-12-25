@@ -5,13 +5,18 @@ const state = {
   merchants: [],
   cart: [],
   selectedMerchantId: null,
-  token: null,
+  selectedCategory: '',
+  dropoffLat: null,
+  dropoffLng: null,
+  map: null,
+  dropoffMarker: null,
+  merchantMarkers: [],
   tokensByRole: {},
 };
 
 async function api(path, options = {}, role = 'CUSTOMER') {
   const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
-  const token = state.tokensByRole[role] || state.token;
+  const token = state.tokensByRole[role];
   if (token) headers.Authorization = `Bearer ${token}`;
 
   const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
@@ -55,25 +60,100 @@ async function ensureDemoToken(role) {
   return null;
 }
 
+function initMap() {
+  if (typeof L === 'undefined' || state.map) return;
+  state.map = L.map('deliveryMap').setView([31.4494, 12.9853], 13);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© OpenStreetMap',
+    maxZoom: 18,
+  }).addTo(state.map);
+
+  state.map.on('click', async (e) => {
+    state.dropoffLat = e.latlng.lat;
+    state.dropoffLng = e.latlng.lng;
+    if (state.dropoffMarker) state.dropoffMarker.setLatLng(e.latlng);
+    else {
+      state.dropoffMarker = L.marker(e.latlng)
+        .addTo(state.map)
+        .bindPopup('موقع التوصيل')
+        .openPopup();
+    }
+    document.getElementById('addressInput').value = `موقع محدد على الخريطة (${e.latlng.lat.toFixed(4)}, ${e.latlng.lng.toFixed(4)})`;
+    await refreshQuote();
+  });
+}
+
+function plotMerchantsOnMap(merchants) {
+  if (!state.map || typeof L === 'undefined') return;
+  state.merchantMarkers.forEach((m) => state.map.removeLayer(m));
+  state.merchantMarkers = merchants.map((m) =>
+    L.circleMarker([m.lat, m.lng], {
+      radius: 8,
+      color: '#00d2ff',
+      fillColor: '#0066ff',
+      fillOpacity: 0.9,
+      weight: 2,
+    })
+      .addTo(state.map)
+      .bindPopup(`<b>${m.name_ar}</b><br/>${m.avg_prep_minutes} دقيقة`)
+  );
+  if (merchants[0]) state.map.setView([merchants[0].lat, merchants[0].lng], 13);
+}
+
+function switchView(view) {
+  document.querySelectorAll('#roleTabs .tab').forEach((b) => {
+    b.classList.toggle('active', b.dataset.view === view);
+  });
+  document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
+  document.getElementById(`view-${view}`).classList.add('active');
+  if (view === 'customer' && state.map) setTimeout(() => state.map.invalidateSize(), 150);
+  if (view === 'courier') loadCourierView();
+  if (view === 'merchant') loadMerchantView();
+  if (view === 'admin') loadAdminView();
+}
+
 function setupTabs() {
   document.querySelectorAll('#roleTabs .tab').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      document.querySelectorAll('#roleTabs .tab').forEach((b) => b.classList.remove('active'));
-      document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
-      btn.classList.add('active');
-      const view = btn.dataset.view;
-      document.getElementById(`view-${view}`).classList.add('active');
+    btn.addEventListener('click', () => switchView(btn.dataset.view));
+  });
+  document.getElementById('openAuthBtn').addEventListener('click', () => switchView('auth'));
 
-      if (view === 'courier') await loadCourierView();
-      if (view === 'merchant') await loadMerchantView();
-      if (view === 'admin') await loadAdminView();
+  document.querySelectorAll('#authRoleSwitch .switch-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#authRoleSwitch .switch-btn').forEach((b) => b.classList.remove('active'));
+      document.querySelectorAll('.auth-panel').forEach((p) => p.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById(btn.dataset.authPanel).classList.add('active');
     });
+  });
+
+  document.querySelectorAll('#catPills .cat-pill').forEach((pill) => {
+    pill.addEventListener('click', () => {
+      document.querySelectorAll('#catPills .cat-pill').forEach((p) => p.classList.remove('active'));
+      pill.classList.add('active');
+      state.selectedCategory = pill.dataset.cat;
+      renderMerchants();
+    });
+  });
+}
+
+function bindImagePreview(inputId, imgId) {
+  document.getElementById(inputId).addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    const img = document.getElementById(imgId);
+    if (!file) { img.style.display = 'none'; return; }
+    const reader = new FileReader();
+    reader.onload = () => { img.src = reader.result; img.style.display = 'block'; };
+    reader.readAsDataURL(file);
   });
 }
 
 function setupAuthForms() {
   const custMsg = document.getElementById('custAuthMsg');
   const drvMsg = document.getElementById('drvAuthMsg');
+
+  bindImagePreview('drvVehiclePhoto', 'drvVehiclePreview');
+  bindImagePreview('drvPassportPhoto', 'drvPassportPreview');
 
   document.getElementById('custRegisterBtn').addEventListener('click', async () => {
     try {
@@ -87,10 +167,8 @@ function setupAuthForms() {
         }),
       });
       state.tokensByRole.CUSTOMER = data.token;
-      custMsg.textContent = `${data.message}${data.dev_otp ? ` (كود التجربة: ${data.dev_otp})` : ''}`;
-    } catch (err) {
-      custMsg.textContent = err.message;
-    }
+      custMsg.textContent = `${data.message}${data.dev_otp ? ` (كود: ${data.dev_otp})` : ''}`;
+    } catch (err) { custMsg.textContent = err.message; }
   });
 
   document.getElementById('custSendOtpBtn').addEventListener('click', async () => {
@@ -99,10 +177,8 @@ function setupAuthForms() {
         method: 'POST',
         body: JSON.stringify({ phone: document.getElementById('custPhone').value.trim() }),
       });
-      custMsg.textContent = `تم إرسال رمز التحقق${data.dev_otp ? ` (كود التجربة: ${data.dev_otp})` : ''}`;
-    } catch (err) {
-      custMsg.textContent = err.message;
-    }
+      custMsg.textContent = `تم إرسال رمز التحقق${data.dev_otp ? ` (كود: ${data.dev_otp})` : ''}`;
+    } catch (err) { custMsg.textContent = err.message; }
   });
 
   document.getElementById('custVerifyOtpBtn').addEventListener('click', async () => {
@@ -116,9 +192,7 @@ function setupAuthForms() {
       });
       state.tokensByRole.CUSTOMER = data.token;
       custMsg.textContent = 'تم تأكيد رقم الهاتف بنجاح!';
-    } catch (err) {
-      custMsg.textContent = err.message;
-    }
+    } catch (err) { custMsg.textContent = err.message; }
   });
 
   document.getElementById('drvRegisterBtn').addEventListener('click', async () => {
@@ -144,9 +218,7 @@ function setupAuthForms() {
       });
       state.tokensByRole.COURIER = data.token;
       drvMsg.textContent = data.message;
-    } catch (err) {
-      drvMsg.textContent = err.message;
-    }
+    } catch (err) { drvMsg.textContent = err.message; }
   });
 }
 
@@ -158,8 +230,8 @@ async function loadCatalog() {
   state.zones = zones;
   state.merchants = merchants;
 
-  const zoneSelect = document.getElementById('zoneFilter');
-  zoneSelect.innerHTML = `<option value="">كل المدن الليبية</option>` +
+  document.getElementById('zoneFilter').innerHTML =
+    `<option value="">كل المدن</option>` +
     zones.map((z) => `<option value="${z.id}">${z.city_name_ar}</option>`).join('');
 
   renderMerchants();
@@ -171,14 +243,17 @@ function renderMerchants() {
 
   const filtered = state.merchants.filter((m) => {
     if (zoneId && m.zone_id !== zoneId) return false;
+    if (state.selectedCategory && m.category !== state.selectedCategory) return false;
     if (q && !m.name_ar.toLowerCase().includes(q) && !m.items.some((i) => i.name_ar.toLowerCase().includes(q))) {
       return false;
     }
     return true;
   });
 
-  const el = document.getElementById('merchantsList');
-  el.innerHTML = filtered
+  document.getElementById('storeCount').textContent = `${filtered.length} متجر`;
+  plotMerchantsOnMap(filtered);
+
+  document.getElementById('merchantsList').innerHTML = filtered
     .map(
       (m) => `
       <div class="card">
@@ -186,7 +261,7 @@ function renderMerchants() {
           <h3>${m.name_ar}</h3>
           <span class="pill">★ ${m.rating_avg}</span>
         </div>
-        <p class="muted">${m.category} • ${m.address_text} • التحضير: ${m.avg_prep_minutes} د</p>
+        <p class="muted">${m.category} • ⏱ ${m.avg_prep_minutes} د • ${m.address_text}</p>
         <div>
           ${m.items
             .map(
@@ -207,9 +282,7 @@ function renderMerchants() {
 }
 
 window.addToCart = async (merchantId, itemId) => {
-  if (state.selectedMerchantId && state.selectedMerchantId !== merchantId) {
-    state.cart = [];
-  }
+  if (state.selectedMerchantId && state.selectedMerchantId !== merchantId) state.cart = [];
   state.selectedMerchantId = merchantId;
   const merchant = state.merchants.find((m) => m.id === merchantId);
   const item = merchant.items.find((i) => i.id === itemId);
@@ -221,6 +294,8 @@ window.addToCart = async (merchantId, itemId) => {
 };
 
 function renderCart() {
+  const count = state.cart.reduce((s, c) => s + c.quantity, 0);
+  document.getElementById('cartCountBadge').textContent = `${count} صنف`;
   const el = document.getElementById('cartItems');
   if (!state.cart.length) {
     el.innerHTML = 'السلة فارغة — أضف أصنافاً من المتاجر.';
@@ -248,6 +323,8 @@ async function refreshQuote() {
     method: 'POST',
     body: JSON.stringify({
       merchant_id: state.selectedMerchantId,
+      dropoff_lat: state.dropoffLat,
+      dropoff_lng: state.dropoffLng,
       vehicle_type: document.getElementById('vehicleSelect').value,
       tip_lyd: Number(document.getElementById('tipInput').value || 0),
       promo_code: document.getElementById('promoInput').value.trim(),
@@ -256,13 +333,12 @@ async function refreshQuote() {
   });
 
   box.innerHTML = `
-    <div class="quote-line"><span>المسافة المقدّرة</span><span>${quote.distance_km} كم</span></div>
-    <div class="quote-line"><span>الوقت المتوقع</span><span>${quote.eta_minutes} دقيقة</span></div>
+    <div class="quote-line"><span>المسافة</span><span>${quote.distance_km} كم</span></div>
+    <div class="quote-line"><span>الوقت المتوقع</span><span>${quote.eta_minutes} د</span></div>
     <div class="quote-line"><span>مضاعف الذروة</span><span>×${quote.surge_multiplier}</span></div>
     <div class="quote-line"><span>قيمة الطلب</span><span>${quote.subtotal_lyd.toFixed(2)} د.ل</span></div>
-    <div class="quote-line"><span>رسوم التوصيل</span><span>${quote.delivery_fee_lyd.toFixed(2)} د.ل</span></div>
-    <div class="quote-line"><span>إكرامية المندوب (100%)</span><span>${quote.tip_lyd.toFixed(2)} د.ل</span></div>
-    <div class="quote-line"><span>الخصم</span><span>-${quote.discount_lyd.toFixed(2)} د.ل</span></div>
+    <div class="quote-line"><span>التوصيل</span><span>${quote.delivery_fee_lyd.toFixed(2)} د.ل</span></div>
+    <div class="quote-line"><span>إكرامية المندوب</span><span>${quote.tip_lyd.toFixed(2)} د.ل</span></div>
     <div class="quote-line quote-total"><span>الإجمالي</span><span>${quote.total_lyd.toFixed(2)} د.ل</span></div>
   `;
 }
@@ -279,6 +355,8 @@ async function placeOrder() {
         body: JSON.stringify({
           merchant_id: state.selectedMerchantId,
           items: state.cart,
+          dropoff_lat: state.dropoffLat,
+          dropoff_lng: state.dropoffLng,
           dropoff_address: document.getElementById('addressInput').value,
           vehicle_type: document.getElementById('vehicleSelect').value,
           payment_method: document.getElementById('paymentSelect').value,
@@ -292,9 +370,7 @@ async function placeOrder() {
     renderCart();
     await refreshQuote();
     statusEl.textContent = `تم إنشاء الطلب ${order.order_number} بنجاح! الإجمالي: ${order.total_lyd} د.ل`;
-  } catch (err) {
-    statusEl.textContent = err.message;
-  }
+  } catch (err) { statusEl.textContent = err.message; }
 }
 
 async function loadCourierView() {
@@ -304,28 +380,19 @@ async function loadCourierView() {
   document.getElementById('courierBalance').textContent = `الرصيد: ${Number(courier?.wallet_balance_lyd || 0).toFixed(2)} د.ل`;
 
   document.getElementById('courierOffers').innerHTML = offers.length
-    ? offers
-        .map(
-          (o) => `
+    ? offers.map((o) => `
       <div class="mini-card">
-        <div class="row space-between">
-          <strong>${o.order_number}</strong>
-          <span class="pill">${o.offered_payout_lyd} د.ل</span>
-        </div>
+        <div class="row space-between"><strong>${o.order_number}</strong><span class="pill">${o.offered_payout_lyd} د.ل</span></div>
         <p class="muted">${o.dropoff_address} • ${o.distance_km} كم • إكرامية: ${o.tip_lyd} د.ل</p>
         <div class="row">
           <button class="btn success" onclick="respondOffer('${o.id}','ACCEPT')">قبول</button>
           <button class="btn danger" onclick="respondOffer('${o.id}','REJECT')">رفض</button>
         </div>
-      </div>`
-        )
-        .join('')
-    : '<p class="muted">لا توجد عروض حالياً. اقبل طلباً من بوابة المتجر لإرساله للمندوبين.</p>';
+      </div>`).join('')
+    : '<p class="muted">لا توجد عروض حالياً.</p>';
 
   document.getElementById('courierOrders').innerHTML = orders.length
-    ? orders
-        .map(
-          (o) => `
+    ? orders.map((o) => `
       <div class="mini-card">
         <div class="row space-between"><strong>${o.order_number}</strong><span class="pill">${o.status}</span></div>
         <p class="muted">${o.dropoff_address} • صافي المندوب: ${o.courier_payout_lyd} د.ل</p>
@@ -333,9 +400,7 @@ async function loadCourierView() {
           <button class="btn primary" onclick="updateOrderStatus('${o.id}','PICKED_UP','COURIER')">تم الاستلام</button>
           <button class="btn success" onclick="updateOrderStatus('${o.id}','DELIVERED','COURIER')">تم التوصيل</button>
         </div>
-      </div>`
-        )
-        .join('')
+      </div>`).join('')
     : '<p class="muted">لا توجد طلبات مسندة.</p>';
 }
 
@@ -348,23 +413,16 @@ async function loadMerchantView() {
   await ensureDemoToken('MERCHANT');
   const { orders } = await api('/orders', {}, 'MERCHANT');
   document.getElementById('merchantOrders').innerHTML = orders.length
-    ? orders
-        .map(
-          (o) => `
+    ? orders.map((o) => `
       <div class="mini-card">
-        <div class="row space-between">
-          <strong>${o.order_number} — ${o.merchant_name_ar}</strong>
-          <span class="pill">${o.status}</span>
-        </div>
-        <p class="muted">قيمة الأصناف: ${o.subtotal_lyd} د.ل • صافي المتجر: ${o.merchant_net_lyd} د.ل • الدفع: ${o.payment_method}</p>
+        <div class="row space-between"><strong>${o.order_number} — ${o.merchant_name_ar}</strong><span class="pill">${o.status}</span></div>
+        <p class="muted">قيمة الأصناف: ${o.subtotal_lyd} د.ل • صافي المتجر: ${o.merchant_net_lyd} د.ل</p>
         <div class="row wrap">
-          <button class="btn primary" onclick="updateOrderStatus('${o.id}','ACCEPTED_BY_MERCHANT','MERCHANT')">قبول الطلب وإرسال للمندوب</button>
+          <button class="btn primary" onclick="updateOrderStatus('${o.id}','ACCEPTED_BY_MERCHANT','MERCHANT')">قبول وإرسال للمندوب</button>
           <button class="btn success" onclick="updateOrderStatus('${o.id}','READY_FOR_PICKUP','MERCHANT')">جاهز للاستلام</button>
         </div>
-      </div>`
-        )
-        .join('')
-    : '<p class="muted">لا توجد طلبات واردة حالياً. أنشئ طلباً من تبويب الطلب.</p>';
+      </div>`).join('')
+    : '<p class="muted">لا توجد طلبات واردة حالياً.</p>';
 }
 
 window.updateOrderStatus = async (orderId, status, role) => {
@@ -382,60 +440,39 @@ async function loadAdminView() {
   document.getElementById('adminStats').innerHTML = [
     ['إجمالي الطلبات', s.total_orders],
     ['الطلبات النشطة', s.active_orders],
-    ['إجمالي المبيعات (GMV)', `${s.gmv_lyd} د.ل`],
+    ['المبيعات (GMV)', `${s.gmv_lyd} د.ل`],
     ['أرباح المنصة', `${s.platform_revenue_lyd} د.ل`],
-    ['مستحقات المناديب', `${s.courier_payouts_lyd} د.ل`],
-    ['المناديب المتصلون', s.online_couriers],
-  ]
-    .map(
-      ([label, value]) => `
-    <div class="stat-card">
-      <div class="stat-label">${label}</div>
-      <div class="stat-value">${value}</div>
-    </div>`
-    )
-    .join('');
+    ['مستحقات السائقين', `${s.courier_payouts_lyd} د.ل`],
+    ['السائقون المتصلون', s.online_couriers],
+  ].map(([label, value]) => `<div class="stat-card"><div class="stat-label">${label}</div><div class="stat-value">${value}</div></div>`).join('');
 
   document.getElementById('adminSettings').innerHTML = `
-    <div class="quote-line"><span>عمولة المتاجر الافتراضية</span><strong>${data.settings.default_merchant_commission_pct}%</strong></div>
+    <div class="quote-line"><span>عمولة المتاجر</span><strong>${data.settings.default_merchant_commission_pct}%</strong></div>
     <div class="quote-line"><span>نسبة المنصة من التوصيل</span><strong>${data.settings.default_delivery_platform_cut_pct}%</strong></div>
     <div class="quote-line"><span>نسبة الإكرامية للمندوب</span><strong>${data.settings.tip_to_rider_pct}%</strong></div>
     <div class="quote-line"><span>العملة</span><strong>${data.settings.currency}</strong></div>
   `;
 
   document.getElementById('adminLedger').innerHTML = data.recent_ledger.length
-    ? data.recent_ledger
-        .map(
-          (l) => `
-      <div class="item-row">
-        <div>
-          <div>${l.description || l.entry_type}</div>
-          <div class="muted">${l.entry_type}</div>
-        </div>
-        <strong>${l.amount_lyd} ${l.currency}</strong>
-      </div>`
-        )
-        .join('')
-    : '<p class="muted">لا توجد قيود مالية بعد — أكمل توصيل طلب لتسجيل القيود.</p>';
+    ? data.recent_ledger.map((l) => `<div class="item-row"><div><div>${l.description || l.entry_type}</div><div class="muted">${l.entry_type}</div></div><strong>${l.amount_lyd} ${l.currency}</strong></div>`).join('')
+    : '<p class="muted">لا توجد قيود مالية بعد.</p>';
 
   document.getElementById('adminZones').innerHTML = data.zones
-    .map(
-      (z) => `
-    <div class="mini-card">
-      <strong>${z.city_name_ar} (${z.zone_code})</strong>
-      <p class="muted">أساسي: ${z.base_fare_lyd} د.ل • لكل كم: ${z.per_km_rate_lyd} د.ل • الذروة: ×${z.surge_multiplier}</p>
-    </div>`
-    )
-    .join('');
+    .map((z) => `<div class="mini-card"><strong>${z.city_name_ar} (${z.zone_code})</strong><p class="muted">أساسي: ${z.base_fare_lyd} د.ل • كم: ${z.per_km_rate_lyd} د.ل • الذروة: ×${z.surge_multiplier}</p></div>`).join('');
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
+  initMap();
   setupTabs();
   setupAuthForms();
   await loadCatalog();
   await refreshQuote();
 
-  document.getElementById('zoneFilter').addEventListener('change', renderMerchants);
+  document.getElementById('zoneFilter').addEventListener('change', (e) => {
+    const z = state.zones.find((item) => item.id === e.target.value);
+    document.getElementById('activeCityLabel').textContent = z ? `ليبيا • ${z.city_name_ar}` : 'ليبيا • كل المدن';
+    renderMerchants();
+  });
   document.getElementById('searchInput').addEventListener('input', renderMerchants);
   ['vehicleSelect', 'tipInput', 'promoInput'].forEach((id) => {
     document.getElementById(id).addEventListener('change', refreshQuote);

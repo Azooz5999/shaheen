@@ -2,135 +2,169 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#0066ff" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#090d16" />
   <link rel="manifest" href="manifest.json" />
-  <title>شاهين (Shaheen) — منصة التوصيل الذكية في ليبيا</title>
+  <title>شاهين — Shaheen | التوصيل الذكي</title>
+  <!-- Free Interactive Map (Leaflet + OpenStreetMap, zero API key) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
+  <!-- Sleek Top Header -->
   <header class="topbar">
     <div class="brand">
       <div class="brand-badge">ش</div>
       <div>
         <div class="brand-title">شاهين <span>Shaheen</span></div>
-        <div class="brand-sub">توصيل سريع • تسعير ديناميكي • ليبيا</div>
+        <div class="brand-sub" id="activeCityLabel">ليبيا • مزدة</div>
       </div>
     </div>
 
-    <nav class="role-tabs" id="roleTabs">
-      <button class="tab active" data-view="customer">الطلب</button>
-      <button class="tab" data-view="auth">تسجيل / دخول</button>
-      <button class="tab" data-view="courier">المندوب</button>
-      <button class="tab" data-view="merchant">المتجر</button>
-      <button class="tab" data-view="admin">الإدارة</button>
-    </nav>
+    <div class="header-actions">
+      <select id="zoneFilter" class="city-pill" title="اختر المدينة">
+        <option value="">كل المدن</option>
+      </select>
+      <button class="icon-btn" id="openAuthBtn" title="تسجيل الدخول">👤</button>
+    </div>
   </header>
 
   <main class="container">
-    <!-- CUSTOMER VIEW -->
+    <!-- HOME / DISCOVER VIEW (Wolt / Lieferando / Deliveroo style) -->
     <section id="view-customer" class="view active">
+      <!-- Live Map Preview Card -->
+      <div class="map-card">
+        <div class="map-header">
+          <div>
+            <strong>خريطة التوصيل المباشرة</strong>
+            <div class="muted small">اضغط على الخريطة لتحديد موقع التوصيل وحساب السعر تلقائياً</div>
+          </div>
+          <span class="live-dot">مباشر</span>
+        </div>
+        <div id="deliveryMap" class="map-box"></div>
+      </div>
+
+      <!-- Search & Category Pills -->
+      <div class="search-bar">
+        <span class="search-icon">🔍</span>
+        <input id="searchInput" placeholder="ابحث عن مطعم، متجر، شاحن، وجبة..." />
+      </div>
+
+      <div class="cat-pills" id="catPills">
+        <button class="cat-pill active" data-cat="">الكل</button>
+        <button class="cat-pill" data-cat="مطاعم">🍔 مطاعم</button>
+        <button class="cat-pill" data-cat="إلكترونيات">📱 إلكترونيات</button>
+        <button class="cat-pill" data-cat="بقالة">🛒 بقالة</button>
+      </div>
+
       <div class="grid-main">
         <div>
-          <div class="card hero">
-            <h2>اطلب من متاجرك ومطاعمك في ليبيا</h2>
-            <p>رسوم التوصيل تُحسب تلقائياً حسب المسافة، المركبة، وقت الذروة، والمدينة — مع إكرامية 100% للمندوب.</p>
-            <div class="row wrap">
-              <select id="zoneFilter" class="input">
-                <option value="">كل المدن الليبية</option>
-              </select>
-              <input id="searchInput" class="input" placeholder="ابحث عن متجر أو منتج..." />
-            </div>
+          <div class="section-head">
+            <h3>المتاجر والمطاعم القريبة</h3>
+            <span class="muted small" id="storeCount">0 متجر</span>
           </div>
-
           <div id="merchantsList" class="cards-grid"></div>
         </div>
 
+        <!-- Cart Panel -->
         <aside class="card cart-panel">
-          <h3>سلة الطلب</h3>
+          <div class="row space-between">
+            <h3>🛒 سلة الطلب</h3>
+            <span class="pill" id="cartCountBadge">0 صنف</span>
+          </div>
           <div id="cartItems" class="cart-list">السلة فارغة — أضف أصنافاً من المتاجر.</div>
 
-          <div class="form-group">
-            <label>وسيلة التوصيل</label>
-            <select id="vehicleSelect" class="input">
-              <option value="MOTORCYCLE">دراجة نارية</option>
-              <option value="CAR">سيارة</option>
-              <option value="BICYCLE">دراجة هوائية</option>
-            </select>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label>المركبة</label>
+              <select id="vehicleSelect" class="input">
+                <option value="MOTORCYCLE">🏍️ موتو</option>
+                <option value="CAR">🚗 سيارة</option>
+                <option value="BICYCLE">🚲 دراجة</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>الدفع</label>
+              <select id="paymentSelect" class="input">
+                <option value="COD">💵 كاش</option>
+                <option value="BANK_TRANSFER">🏦 مصرفي</option>
+                <option value="LOCAL_WALLET">📲 محفظة</option>
+              </select>
+            </div>
           </div>
-          <div class="form-group">
-            <label>طريقة الدفع</label>
-            <select id="paymentSelect" class="input">
-              <option value="COD">الدفع عند الاستلام (كاش)</option>
-              <option value="BANK_TRANSFER">تحويل مصرفي محلي</option>
-              <option value="LOCAL_WALLET">محفظة إلكترونية محلية</option>
-            </select>
+
+          <div class="form-row-2">
+            <div class="form-group">
+              <label>إكرامية المندوب (100%)</label>
+              <input id="tipInput" type="number" min="0" value="0" class="input" />
+            </div>
+            <div class="form-group">
+              <label>كود الخصم</label>
+              <input id="promoInput" placeholder="SHAHEEN10" class="input" />
+            </div>
           </div>
-          <div class="form-group">
-            <label>إكرامية المندوب (100% للمندوب) د.ل</label>
-            <input id="tipInput" type="number" min="0" value="0" class="input" />
-          </div>
-          <div class="form-group">
-            <label>كود الخصم</label>
-            <input id="promoInput" placeholder="مثال: SHAHEEN10" class="input" />
-          </div>
+
           <div class="form-group">
             <label>عنوان التوصيل</label>
             <input id="addressInput" value="مزدة - وسط المدينة قرب السوق" class="input" />
           </div>
 
           <div id="quoteBox" class="quote-box"></div>
-          <button id="placeOrderBtn" class="btn primary full">تأكيد الطلب الآن</button>
+          <button id="placeOrderBtn" class="btn primary full lg">تأكيد الطلب الآن</button>
           <div id="customerOrderStatus" class="status-note"></div>
         </aside>
       </div>
     </section>
 
-    <!-- AUTH & REGISTRATION VIEW -->
+    <!-- AUTH / LOGIN & REGISTER VIEW (Customer vs Driver) -->
     <section id="view-auth" class="view">
       <div class="card hero">
-        <h2>إنشاء حساب / تسجيل الدخول</h2>
-        <p>العميل يسجّل برقم الهاتف وكلمة المرور ورمز التحقق (OTP) فقط. أصحاب السيارات والموتو يرفعون صورة المركبة وصورة الجواز للتوثيق.</p>
+        <h2>مرحباً بك في شاهين</h2>
+        <p>اختر نوع حسابك — التسجيل منظم وسريع بدون تعقيد.</p>
+        <div class="role-switch" id="authRoleSwitch">
+          <button class="switch-btn active" data-auth-panel="customer-auth">👤 أنا عميل (أطلب)</button>
+          <button class="switch-btn" data-auth-panel="driver-auth">🚗 أنا سائق (أوصل)</button>
+        </div>
       </div>
 
-      <div class="grid-2">
-        <!-- Customer Register / OTP -->
-        <div class="card">
-          <h3>👤 حساب عميل (للطلب فقط)</h3>
-          <div class="form-group">
-            <label>الاسم الكامل</label>
-            <input id="custName" class="input" placeholder="مثال: سالم محمد" />
-          </div>
-          <div class="form-group">
-            <label>رقم الهاتف</label>
-            <input id="custPhone" class="input" placeholder="+21891xxxxxxx" />
-          </div>
-          <div class="form-group">
-            <label>كلمة المرور</label>
-            <input id="custPass" type="password" class="input" placeholder="••••••" />
-          </div>
-          <div class="row wrap">
-            <button id="custRegisterBtn" class="btn primary">تسجيل وإرسال الكود</button>
-            <button id="custSendOtpBtn" class="btn">إرسال كود OTP فقط</button>
-          </div>
-
-          <div class="form-group" style="margin-top: 12px;">
-            <label>رمز التحقق (OTP)</label>
-            <div class="row">
-              <input id="custOtpCode" class="input" placeholder="6 أرقام" />
-              <button id="custVerifyOtpBtn" class="btn success">تأكيد</button>
-            </div>
-          </div>
-          <div id="custAuthMsg" class="status-note"></div>
+      <!-- Customer Auth -->
+      <div id="customer-auth" class="auth-panel active card">
+        <h3>👤 حساب عميل — هاتف وكلمة مرور وكود تحقق</h3>
+        <div class="form-group">
+          <label>الاسم الكامل</label>
+          <input id="custName" class="input" placeholder="مثال: سالم محمد" />
         </div>
-
-        <!-- Driver / Vehicle Owner Register -->
-        <div class="card">
-          <h3>🚗 تسجيل مندوب (صاحب سيارة أو موتو)</h3>
-          <div class="form-group">
-            <label>الاسم الكامل</label>
-            <input id="drvName" class="input" placeholder="اسم السائق الرباعي" />
+        <div class="form-group">
+          <label>رقم الهاتف</label>
+          <input id="custPhone" class="input" placeholder="+21891xxxxxxx" />
+        </div>
+        <div class="form-group">
+          <label>كلمة المرور</label>
+          <input id="custPass" type="password" class="input" placeholder="••••••" />
+        </div>
+        <div class="row wrap">
+          <button id="custRegisterBtn" class="btn primary">إنشاء حساب + إرسال الكود</button>
+          <button id="custSendOtpBtn" class="btn">إرسال كود OTP</button>
+        </div>
+        <div class="form-group" style="margin-top: 14px;">
+          <label>رمز التحقق (6 أرقام)</label>
+          <div class="row">
+            <input id="custOtpCode" class="input" placeholder="123456" />
+            <button id="custVerifyOtpBtn" class="btn success">تأكيد</button>
           </div>
+        </div>
+        <div id="custAuthMsg" class="status-note"></div>
+      </div>
+
+      <!-- Driver Auth -->
+      <div id="driver-auth" class="auth-panel card">
+        <h3>🚗 تسجيل سائق / مندوب (سيارة أو موتو)</h3>
+        <p class="muted">ارفع صورة المركبة وصورة الجواز ليتم توثيق حسابك من الإدارة.</p>
+        <div class="form-group">
+          <label>الاسم الرباعي</label>
+          <input id="drvName" class="input" placeholder="اسم السائق الكامل" />
+        </div>
+        <div class="form-row-2">
           <div class="form-group">
             <label>رقم الهاتف</label>
             <input id="drvPhone" class="input" placeholder="+21892xxxxxxx" />
@@ -139,31 +173,37 @@
             <label>كلمة المرور</label>
             <input id="drvPass" type="password" class="input" placeholder="••••••" />
           </div>
-          <div class="row wrap">
-            <div class="form-group" style="flex:1;">
-              <label>نوع المركبة</label>
-              <select id="drvVehicle" class="input">
-                <option value="CAR">سيارة</option>
-                <option value="MOTORCYCLE">موتو (دراجة نارية)</option>
-                <option value="BICYCLE">دراجة هوائية</option>
-              </select>
-            </div>
-            <div class="form-group" style="flex:1;">
-              <label>رقم اللوحة</label>
-              <input id="drvPlate" class="input" placeholder="مثال: 5-12345" />
-            </div>
-          </div>
-          <div class="form-group">
-            <label>صورة السيارة / الموتو (إلزامية)</label>
-            <input id="drvVehiclePhoto" type="file" accept="image/*" capture="environment" class="input" />
-          </div>
-          <div class="form-group">
-            <label>صورة جواز السفر (للمناديب فقط — إلزامية)</label>
-            <input id="drvPassportPhoto" type="file" accept="image/*" capture="environment" class="input" />
-          </div>
-          <button id="drvRegisterBtn" class="btn primary full">إرسال طلب تسجيل المندوب</button>
-          <div id="drvAuthMsg" class="status-note"></div>
         </div>
+        <div class="form-row-2">
+          <div class="form-group">
+            <label>نوع المركبة</label>
+            <select id="drvVehicle" class="input">
+              <option value="CAR">سيارة</option>
+              <option value="MOTORCYCLE">موتو (دراجة نارية)</option>
+              <option value="BICYCLE">دراجة هوائية</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>رقم اللوحة</label>
+            <input id="drvPlate" class="input" placeholder="5-12345" />
+          </div>
+        </div>
+
+        <div class="form-row-2">
+          <div class="upload-box">
+            <label for="drvVehiclePhoto">📷 صورة السيارة / الموتو</label>
+            <input id="drvVehiclePhoto" type="file" accept="image/*" capture="environment" />
+            <img id="drvVehiclePreview" class="preview-img" alt="" />
+          </div>
+          <div class="upload-box">
+            <label for="drvPassportPhoto">🪪 صورة الجواز (للسائقين فقط)</label>
+            <input id="drvPassportPhoto" type="file" accept="image/*" capture="environment" />
+            <img id="drvPassportPreview" class="preview-img" alt="" />
+          </div>
+        </div>
+
+        <button id="drvRegisterBtn" class="btn primary full lg">إرسال طلب تسجيل السائق</button>
+        <div id="drvAuthMsg" class="status-note"></div>
       </div>
     </section>
 
@@ -171,22 +211,22 @@
     <section id="view-courier" class="view">
       <div class="card row space-between wrap">
         <div>
-          <h2>لوحة المندوب</h2>
-          <p class="muted">استلم عروض التوصيل القريبة، وافق أو ارفض، وتابع محفظتك.</p>
+          <h2>لوحة السائق / المندوب</h2>
+          <p class="muted">استلم عروض التوصيل القريبة، اقبل أو ارفض، وتابع أرباحك.</p>
         </div>
         <div class="row">
           <span id="courierBalance" class="pill">الرصيد: 0.00 د.ل</span>
-          <button id="toggleOnlineBtn" class="btn primary">متاح الآن</button>
+          <button id="toggleOnlineBtn" class="btn success">متاح الآن</button>
         </div>
       </div>
 
       <div class="grid-2">
         <div class="card">
-          <h3>عروض التوصيل القريبة</h3>
+          <h3>🔔 عروض التوصيل القريبة</h3>
           <div id="courierOffers" class="stack">لا توجد عروض حالياً.</div>
         </div>
         <div class="card">
-          <h3>طلباتي النشطة</h3>
+          <h3>📦 طلباتي النشطة</h3>
           <div id="courierOrders" class="stack">لا توجد طلبات مسندة.</div>
         </div>
       </div>
@@ -195,8 +235,8 @@
     <!-- MERCHANT VIEW -->
     <section id="view-merchant" class="view">
       <div class="card">
-        <h2>بوابة المتجر / المطعم</h2>
-        <p class="muted">استقبل الطلبات، حدّد وقت التحضير، وأرسل الطلب تلقائياً لأقرب مندوب.</p>
+        <h2>🏪 بوابة المتجر / المطعم</h2>
+        <p class="muted">استقبل الطلبات الجديدة وأرسلها تلقائياً لأقرب سائق.</p>
         <div id="merchantOrders" class="stack">لا توجد طلبات واردة حالياً.</div>
       </div>
     </section>
@@ -204,30 +244,37 @@
     <!-- ADMIN VIEW -->
     <section id="view-admin" class="view">
       <div class="card hero-admin">
-        <h2>لوحة المالك (Super Admin) — تحكم كامل 100%</h2>
-        <p>مراقبة الإيرادات، سجل العمليات (Ledger)، العمولات، المناطق، ومراجعة طلبات المناديب.</p>
+        <h2>👑 لوحة المالك (Super Admin) — تحكم كامل 100%</h2>
+        <p>إيرادات، سجل العمليات (Ledger)، عمولات، مناطق ليبيا، وتوثيق السائقين.</p>
       </div>
-
       <div id="adminStats" class="stats-grid"></div>
-
       <div class="grid-2">
         <div class="card">
-          <h3>إعدادات التسعير والعمولات</h3>
+          <h3>⚙️ إعدادات التسعير والعمولات</h3>
           <div id="adminSettings" class="stack"></div>
         </div>
         <div class="card">
-          <h3>سجل الإيرادات (Ledger)</h3>
+          <h3>📒 سجل الإيرادات (Ledger)</h3>
           <div id="adminLedger" class="stack">لا توجد قيود مالية بعد.</div>
         </div>
       </div>
-
       <div class="card">
-        <h3>المناطق والمدن الليبية</h3>
+        <h3>📍 المدن والمناطق الليبية</h3>
         <div id="adminZones" class="cards-grid"></div>
       </div>
     </section>
   </main>
 
+  <!-- Modern Bottom Navigation Bar (European App Feel) -->
+  <nav class="bottom-nav" id="roleTabs">
+    <button class="tab active" data-view="customer"><span>🏠</span><small>اكتشف</small></button>
+    <button class="tab" data-view="auth"><span>👤</span><small>حسابي</small></button>
+    <button class="tab" data-view="courier"><span>🚗</span><small>السائق</small></button>
+    <button class="tab" data-view="merchant"><span>🏪</span><small>المتجر</small></button>
+    <button class="tab" data-view="admin"><span>👑</span><small>الإدارة</small></button>
+  </nav>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="app.js"></script>
   <script>
     if ('serviceWorker' in navigator) {
