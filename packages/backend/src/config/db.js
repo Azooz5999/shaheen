@@ -208,8 +208,21 @@ function createSeedData() {
     platform_name: 'Shaheen (شاهين)',
     currency: 'LYD',
     default_merchant_commission_pct: 15,
+    category_commissions_pct: {
+      'مطاعم': 15,
+      'بقالة': 10,
+      'إلكترونيات': 7,
+      'محلات': 10,
+    },
+    taxi_commission_pct: 12,
     default_delivery_platform_cut_pct: 20,
+    transparent_service_fee_lyd: 1.0,
     tip_to_rider_pct: 100,
+    merchant_featured_slot_lyd: 50,
+    driver_subscription_plans: [
+      { id: 'plan_weekly', name_ar: 'شاهين برو — أسبوعي', price_lyd: 25, days: 7, commission_pct: 0 },
+      { id: 'plan_monthly', name_ar: 'شاهين برو — شهري', price_lyd: 80, days: 30, commission_pct: 0 },
+    ],
     peak_hours: [
       { start: '12:00', end: '15:00', multiplier: 1.2 },
       { start: '19:00', end: '23:00', multiplier: 1.3 },
