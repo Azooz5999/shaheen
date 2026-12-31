@@ -9,6 +9,7 @@ const catalogRoutes = require('./routes/catalog');
 const orderRoutes = require('./routes/orders');
 const courierRoutes = require('./routes/courier');
 const adminRoutes = require('./routes/admin');
+const paymentRoutes = require('./routes/payments');
 
 const app = express();
 const server = http.createServer(app);
@@ -47,6 +48,7 @@ app.use('/api/catalog', catalogRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/courier', courierRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/payments', paymentRoutes);
 
 // Serve Digital Asset Links explicitly (express.static ignores dotfiles by default)
 const webDir = path.join(__dirname, '..', '..', '..', 'apps', 'web');
