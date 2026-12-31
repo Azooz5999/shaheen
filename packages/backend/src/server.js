@@ -48,8 +48,13 @@ app.use('/api/orders', orderRoutes);
 app.use('/api/courier', courierRoutes);
 app.use('/api/admin', adminRoutes);
 
-// Serve unified Arabic RTL web app
+// Serve Digital Asset Links explicitly (express.static ignores dotfiles by default)
 const webDir = path.join(__dirname, '..', '..', '..', 'apps', 'web');
+app.get('/.well-known/assetlinks.json', (req, res) => {
+  res.type('application/json').sendFile(path.join(webDir, '.well-known', 'assetlinks.json'));
+});
+
+// Serve unified Arabic RTL web app
 app.use(express.static(webDir));
 app.get('*', (req, res) => {
   if (req.path.startsWith('/api/')) {

@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "ly.shaheen.app",
+      "sha256_cert_fingerprints": [
+        "18:96:10:1E:5C:D3:D5:9F:01:DC:D3:1B:98:CF:FD:34:16:6A:33:F2:3A:9F:5D:4F:1A:CD:45:F2:3F:ED:EE:58"
+      ]
+    }
+  }
+]
