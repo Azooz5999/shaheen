@@ -26,13 +26,14 @@ async function api(path, options = {}, role = 'CUSTOMER') {
 }
 
 async function ensureDemoToken(role) {
+  if (role === 'ADMIN') return state.tokensByRole.ADMIN || null;
   if (state.tokensByRole[role]) return state.tokensByRole[role];
   const creds = {
-    ADMIN: { email: 'owner@shaheen.ly', password: 'ChangeMe@Shaheen2026' },
     MERCHANT: { email: 'jabal@shaheen.ly', password: '123456' },
     COURIER: { email: 'ahmed.rider@shaheen.ly', password: '123456' },
     CUSTOMER: { email: 'salem@shaheen.ly', password: '123456' },
   }[role];
+  if (!creds) return null;
   try {
     const res = await fetch(`${API_BASE}/auth/login`, {
       method: 'POST',
@@ -45,28 +46,46 @@ async function ensureDemoToken(role) {
       return data.token;
     }
   } catch (_) {}
-  if (role === 'ADMIN') {
-    const res = await fetch(`${API_BASE}/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'owner@shaheen.ly', password: 'Shaheen@2026' }),
-    });
-    const data = await res.json();
-    if (res.ok && data.token) {
-      state.tokensByRole.ADMIN = data.token;
-      return data.token;
-    }
-  }
   return null;
 }
 
 function initMap() {
   if (typeof L === 'undefined' || state.map) return;
-  state.map = L.map('deliveryMap').setView([31.4494, 12.9853], 13);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  state.map = L.map('deliveryMap').setView([31.4494, 12.9853], 14);
+
+  const streetLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     attribution: '© OpenStreetMap',
-    maxZoom: 18,
-  }).addTo(state.map);
+    maxZoom: 19,
+  });
+
+  // Realistic high-resolution satellite imagery (Esri, free, no API key)
+  const satelliteLayer = L.tileLayer(
+    'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    {
+      attribution: '© Esri Satellite',
+      maxZoom: 19,
+    }
+  );
+
+  let isSatellite = true;
+  satelliteLayer.addTo(state.map);
+
+  const toggleBtn = document.getElementById('toggleMapLayerBtn');
+  if (toggleBtn) {
+    toggleBtn.textContent = '🗺️ شوارع';
+    toggleBtn.addEventListener('click', () => {
+      if (isSatellite) {
+        state.map.removeLayer(satelliteLayer);
+        streetLayer.addTo(state.map);
+        toggleBtn.textContent = '🛰️ قمر صناعي';
+      } else {
+        state.map.removeLayer(streetLayer);
+        satelliteLayer.addTo(state.map);
+        toggleBtn.textContent = '🗺️ شوارع';
+      }
+      isSatellite = !isSatellite;
+    });
+  }
 
   state.map.on('click', async (e) => {
     state.dropoffLat = e.latlng.lat;
@@ -167,33 +186,55 @@ function setupAuthForms() {
         }),
       });
       state.tokensByRole.CUSTOMER = data.token;
-      custMsg.textContent = `${data.message}${data.dev_otp ? ` (كود: ${data.dev_otp})` : ''}`;
+      custMsg.textContent = 'تم إنشاء حسابك بنجاح! تقدر تطلب الآن مباشرة.';
     } catch (err) { custMsg.textContent = err.message; }
   });
 
-  document.getElementById('custSendOtpBtn').addEventListener('click', async () => {
+  document.getElementById('custLoginBtn').addEventListener('click', async () => {
     try {
-      const data = await api('/auth/otp/send', {
-        method: 'POST',
-        body: JSON.stringify({ phone: document.getElementById('custPhone').value.trim() }),
-      });
-      custMsg.textContent = `تم إرسال رمز التحقق${data.dev_otp ? ` (كود: ${data.dev_otp})` : ''}`;
-    } catch (err) { custMsg.textContent = err.message; }
-  });
-
-  document.getElementById('custVerifyOtpBtn').addEventListener('click', async () => {
-    try {
-      const data = await api('/auth/otp/verify', {
+      const data = await api('/auth/login', {
         method: 'POST',
         body: JSON.stringify({
           phone: document.getElementById('custPhone').value.trim(),
-          code: document.getElementById('custOtpCode').value.trim(),
+          password: document.getElementById('custPass').value,
         }),
       });
       state.tokensByRole.CUSTOMER = data.token;
-      custMsg.textContent = 'تم تأكيد رقم الهاتف بنجاح!';
+      custMsg.textContent = `أهلاً ${data.user.full_name}! تم تسجيل دخولك بنجاح.`;
     } catch (err) { custMsg.textContent = err.message; }
   });
+
+  const ownerLoginBtn = document.getElementById('ownerLoginBtn');
+  if (ownerLoginBtn) {
+    ownerLoginBtn.addEventListener('click', async () => {
+      const ownerMsg = document.getElementById('ownerLoginMsg');
+      try {
+        const res = await fetch(`${API_BASE}/auth/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: document.getElementById('ownerEmail').value.trim(),
+            password: document.getElementById('ownerPassword').value,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'بيانات الدخول غير صحيحة');
+        if (data.user.role !== 'ADMIN') throw new Error('هذا الحساب ليس حساب مالك');
+        state.tokensByRole.ADMIN = data.token;
+        ownerMsg.textContent = '';
+        document.getElementById('ownerPassword').value = '';
+        switchView('admin');
+      } catch (err) { ownerMsg.textContent = err.message; }
+    });
+  }
+
+  const adminLogoutBtn = document.getElementById('adminLogoutBtn');
+  if (adminLogoutBtn) {
+    adminLogoutBtn.addEventListener('click', () => {
+      delete state.tokensByRole.ADMIN;
+      switchView('customer');
+    });
+  }
 
   document.getElementById('drvRegisterBtn').addEventListener('click', async () => {
     try {

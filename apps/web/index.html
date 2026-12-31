@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#090d16" />
   <link rel="manifest" href="manifest.json" />
   <title>شاهين — Shaheen | التوصيل الذكي</title>
-  <!-- Free Interactive Map (Leaflet + OpenStreetMap, zero API key) -->
+  <!-- Free Interactive Map (Leaflet + OpenStreetMap + Esri Satellite, zero API key) -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -14,7 +14,7 @@
   <!-- Sleek Top Header -->
   <header class="topbar">
     <div class="brand">
-      <img src="/icons/icon-192.png" alt="شاهين" class="brand-badge" style="object-fit: cover; padding: 0;" />
+      <img src="/icons/icon-192.png" alt="شاهين" class="brand-badge" />
       <div>
         <div class="brand-title">شاهين <span>Shaheen</span></div>
         <div class="brand-sub" id="activeCityLabel">ليبيا • مزدة</div>
@@ -25,33 +25,37 @@
       <select id="zoneFilter" class="city-pill" title="اختر المدينة">
         <option value="">كل المدن</option>
       </select>
-      <button class="icon-btn" id="openAuthBtn" title="تسجيل الدخول">👤</button>
+      <button class="icon-btn" id="openAuthBtn" title="حسابي">👤</button>
     </div>
   </header>
 
   <main class="container">
-    <!-- HOME / DISCOVER VIEW (Wolt / Lieferando / Deliveroo style) -->
+    <!-- HOME / DISCOVER VIEW (Wolt / Lieferando / Uber Eats style) -->
     <section id="view-customer" class="view active">
-      <!-- Live Map Preview Card -->
+      <!-- Realistic Live Map Card -->
       <div class="map-card">
         <div class="map-header">
           <div>
-            <strong>خريطة التوصيل المباشرة</strong>
-            <div class="muted small">اضغط على الخريطة لتحديد موقع التوصيل وحساب السعر تلقائياً</div>
+            <strong>📍 خريطة التوصيل المباشرة</strong>
+            <div class="muted small">اضغط على الخريطة لتحديد موقعك وحساب السعر تلقائياً</div>
           </div>
-          <span class="live-dot">مباشر</span>
+          <div class="row" style="gap:6px;">
+            <button id="toggleMapLayerBtn" class="map-toggle-btn">🛰️ قمر صناعي</button>
+            <span class="live-dot">مباشر</span>
+          </div>
         </div>
         <div id="deliveryMap" class="map-box"></div>
       </div>
 
-      <!-- Search & Category Pills -->
+      <!-- Search Bar -->
       <div class="search-bar">
         <span class="search-icon">🔍</span>
         <input id="searchInput" placeholder="ابحث عن مطعم، متجر، شاحن، وجبة..." />
       </div>
 
+      <!-- Horizontal Category Pills -->
       <div class="cat-pills" id="catPills">
-        <button class="cat-pill active" data-cat="">الكل</button>
+        <button class="cat-pill active" data-cat="">✨ الكل</button>
         <button class="cat-pill" data-cat="مطاعم">🍔 مطاعم</button>
         <button class="cat-pill" data-cat="إلكترونيات">📱 إلكترونيات</button>
         <button class="cat-pill" data-cat="بقالة">🛒 بقالة</button>
@@ -116,22 +120,22 @@
       </div>
     </section>
 
-    <!-- AUTH / LOGIN & REGISTER VIEW (Customer vs Driver) -->
+    <!-- AUTH / LOGIN & REGISTER VIEW (Free direct phone+password, no OTP required) -->
     <section id="view-auth" class="view">
       <div class="card hero">
         <h2>مرحباً بك في شاهين</h2>
-        <p>اختر نوع حسابك — التسجيل منظم وسريع بدون تعقيد.</p>
+        <p>تسجيل سريع ومجاني برقم الهاتف وكلمة المرور — بدون انتظار كود تحقق.</p>
         <div class="role-switch" id="authRoleSwitch">
-          <button class="switch-btn active" data-auth-panel="customer-auth">👤 أنا عميل (أطلب)</button>
-          <button class="switch-btn" data-auth-panel="driver-auth">🚗 أنا سائق (أوصل)</button>
+          <button class="switch-btn active" data-auth-panel="customer-auth">👤 عميل (أطلب)</button>
+          <button class="switch-btn" data-auth-panel="driver-auth">🚗 سائق (أوصل)</button>
         </div>
       </div>
 
-      <!-- Customer Auth -->
+      <!-- Customer Auth (Phone + Password, No OTP) -->
       <div id="customer-auth" class="auth-panel active card">
-        <h3>👤 حساب عميل — هاتف وكلمة مرور وكود تحقق</h3>
+        <h3>👤 حساب العميل (هاتف + كلمة مرور)</h3>
         <div class="form-group">
-          <label>الاسم الكامل</label>
+          <label>الاسم الكامل (مطلوب للتسجيل الجديد)</label>
           <input id="custName" class="input" placeholder="مثال: سالم محمد" />
         </div>
         <div class="form-group">
@@ -143,15 +147,8 @@
           <input id="custPass" type="password" class="input" placeholder="••••••" />
         </div>
         <div class="row wrap">
-          <button id="custRegisterBtn" class="btn primary">إنشاء حساب + إرسال الكود</button>
-          <button id="custSendOtpBtn" class="btn">إرسال كود OTP</button>
-        </div>
-        <div class="form-group" style="margin-top: 14px;">
-          <label>رمز التحقق (6 أرقام)</label>
-          <div class="row">
-            <input id="custOtpCode" class="input" placeholder="123456" />
-            <button id="custVerifyOtpBtn" class="btn success">تأكيد</button>
-          </div>
+          <button id="custRegisterBtn" class="btn primary" style="flex:1;">إنشاء حساب جديد</button>
+          <button id="custLoginBtn" class="btn success" style="flex:1;">تسجيل الدخول</button>
         </div>
         <div id="custAuthMsg" class="status-note"></div>
       </div>
@@ -205,6 +202,19 @@
         <button id="drvRegisterBtn" class="btn primary full lg">إرسال طلب تسجيل السائق</button>
         <div id="drvAuthMsg" class="status-note"></div>
       </div>
+
+      <!-- Discreet Owner / Admin Login (hidden from public navigation) -->
+      <div class="card owner-gate">
+        <details>
+          <summary>🔒 دخول المالك</summary>
+          <div class="stack" style="margin-top: 12px;">
+            <input id="ownerEmail" class="input" placeholder="بريد المالك" value="owner@shaheen.ly" />
+            <input id="ownerPassword" type="password" class="input" placeholder="كلمة مرور الإدارة" />
+            <button id="ownerLoginBtn" class="btn primary full">دخول لوحة الإدارة</button>
+            <div id="ownerLoginMsg" class="status-note"></div>
+          </div>
+        </details>
+      </div>
     </section>
 
     <!-- COURIER VIEW -->
@@ -241,11 +251,14 @@
       </div>
     </section>
 
-    <!-- ADMIN VIEW -->
+    <!-- ADMIN VIEW (Hidden from bottom nav — accessible ONLY via Owner Login) -->
     <section id="view-admin" class="view">
-      <div class="card hero-admin">
-        <h2>👑 لوحة المالك (Super Admin) — تحكم كامل 100%</h2>
-        <p>إيرادات، سجل العمليات (Ledger)، عمولات، مناطق ليبيا، وتوثيق السائقين.</p>
+      <div class="card hero-admin row space-between wrap">
+        <div>
+          <h2>👑 لوحة المالك (Super Admin)</h2>
+          <p style="margin-bottom:0;">تحكم كامل بالإيرادات، العمولات، المناطق، وسجل العمليات.</p>
+        </div>
+        <button id="adminLogoutBtn" class="btn danger">خروج</button>
       </div>
       <div id="adminStats" class="stats-grid"></div>
       <div class="grid-2">
@@ -265,13 +278,12 @@
     </section>
   </main>
 
-  <!-- Modern Bottom Navigation Bar (European App Feel) -->
+  <!-- Modern Bottom Navigation Bar (4 public tabs — Admin is hidden) -->
   <nav class="bottom-nav" id="roleTabs">
     <button class="tab active" data-view="customer"><span>🏠</span><small>اكتشف</small></button>
     <button class="tab" data-view="auth"><span>👤</span><small>حسابي</small></button>
     <button class="tab" data-view="courier"><span>🚗</span><small>السائق</small></button>
     <button class="tab" data-view="merchant"><span>🏪</span><small>المتجر</small></button>
-    <button class="tab" data-view="admin"><span>👑</span><small>الإدارة</small></button>
   </nav>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
