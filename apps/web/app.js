@@ -11,12 +11,75 @@ const state = {
   map: null,
   dropoffMarker: null,
   merchantMarkers: [],
+  currentUser: null,
   tokensByRole: {},
 };
 
+const ROLE_LABELS = {
+  CUSTOMER: 'عميل',
+  COURIER: 'سائق / مندوب',
+  MERCHANT: 'صاحب متجر',
+  ADMIN: 'المالك (Super Admin)',
+};
+
+function saveSession(user, token) {
+  state.currentUser = user;
+  if (user && token) {
+    state.tokensByRole[user.role] = token;
+  }
+  try {
+    localStorage.setItem('shaheen_session', JSON.stringify({ user, token }));
+  } catch (_) {}
+  renderAuthState();
+}
+
+function loadSession() {
+  try {
+    const raw = localStorage.getItem('shaheen_session');
+    if (!raw) return;
+    const { user, token } = JSON.parse(raw);
+    if (user && token) {
+      state.currentUser = user;
+      state.tokensByRole[user.role] = token;
+    }
+  } catch (_) {}
+}
+
+function clearSession() {
+  state.currentUser = null;
+  state.tokensByRole = {};
+  try { localStorage.removeItem('shaheen_session'); } catch (_) {}
+  renderAuthState();
+}
+
+function renderAuthState() {
+  const profileCard = document.getElementById('loggedInProfile');
+  const guestHeader = document.getElementById('authGuestHeader');
+  const custPanel = document.getElementById('customer-auth');
+  const drvPanel = document.getElementById('driver-auth');
+  if (!profileCard || !guestHeader) return;
+
+  if (state.currentUser) {
+    profileCard.style.display = 'block';
+    guestHeader.style.display = 'none';
+    custPanel.classList.remove('active');
+    drvPanel.classList.remove('active');
+    const name = state.currentUser.full_name || 'مستخدم شاهين';
+    document.getElementById('profileAvatar').textContent = name.trim().charAt(0) || 'ش';
+    document.getElementById('profileName').textContent = name;
+    document.getElementById('profilePhone').textContent = state.currentUser.phone || state.currentUser.email || '';
+    document.getElementById('profileRoleBadge').textContent = ROLE_LABELS[state.currentUser.role] || state.currentUser.role;
+  } else {
+    profileCard.style.display = 'none';
+    guestHeader.style.display = 'block';
+    custPanel.classList.add('active');
+    drvPanel.classList.remove('active');
+  }
+}
+
 async function api(path, options = {}, role = 'CUSTOMER') {
   const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
-  const token = state.tokensByRole[role];
+  const token = state.tokensByRole[role] || (state.currentUser && state.tokensByRole[state.currentUser.role]);
   if (token) headers.Authorization = `Bearer ${token}`;
 
   const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
@@ -185,7 +248,7 @@ function setupAuthForms() {
           password: document.getElementById('custPass').value,
         }),
       });
-      state.tokensByRole.CUSTOMER = data.token;
+      saveSession(data.user, data.token);
       custMsg.textContent = 'تم إنشاء حسابك بنجاح! تقدر تطلب الآن مباشرة.';
     } catch (err) { custMsg.textContent = err.message; }
   });
@@ -199,10 +262,15 @@ function setupAuthForms() {
           password: document.getElementById('custPass').value,
         }),
       });
-      state.tokensByRole.CUSTOMER = data.token;
+      saveSession(data.user, data.token);
       custMsg.textContent = `أهلاً ${data.user.full_name}! تم تسجيل دخولك بنجاح.`;
     } catch (err) { custMsg.textContent = err.message; }
   });
+
+  const userLogoutBtn = document.getElementById('userLogoutBtn');
+  if (userLogoutBtn) {
+    userLogoutBtn.addEventListener('click', () => clearSession());
+  }
 
   const ownerLoginBtn = document.getElementById('ownerLoginBtn');
   if (ownerLoginBtn) {
@@ -503,9 +571,11 @@ async function loadAdminView() {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
+  loadSession();
   initMap();
   setupTabs();
   setupAuthForms();
+  renderAuthState();
   await loadCatalog();
   await refreshQuote();
 
