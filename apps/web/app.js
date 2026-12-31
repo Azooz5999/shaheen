@@ -69,12 +69,39 @@ function renderAuthState() {
     document.getElementById('profileName').textContent = name;
     document.getElementById('profilePhone').textContent = state.currentUser.phone || state.currentUser.email || '';
     document.getElementById('profileRoleBadge').textContent = ROLE_LABELS[state.currentUser.role] || state.currentUser.role;
+    loadWallet();
   } else {
     profileCard.style.display = 'none';
     guestHeader.style.display = 'block';
     custPanel.classList.add('active');
     drvPanel.classList.remove('active');
   }
+}
+
+async function loadWallet() {
+  const balEl = document.getElementById('userWalletBalance');
+  const listEl = document.getElementById('walletTxList');
+  if (!balEl || !state.currentUser) return;
+  try {
+    const data = await api('/payments/wallet', {}, state.currentUser.role);
+    balEl.textContent = `${Number(data.balance_lyd || 0).toFixed(2)} د.ل`;
+    if (listEl) {
+      listEl.innerHTML = data.transactions.length
+        ? data.transactions
+            .map(
+              (t) => `
+          <div class="item-row">
+            <div>
+              <div>${t.description_ar || t.method}</div>
+              <div class="muted small">مرجع: ${t.reference} • ${t.status === 'PENDING_CONFIRM' ? 'قيد التأكيد' : 'مؤكد ✓'}</div>
+            </div>
+            <strong>+${Number(t.amount_lyd).toFixed(2)} د.ل</strong>
+          </div>`
+            )
+            .join('')
+        : '<div class="muted small">لا توجد عمليات شحن بعد.</div>';
+    }
+  } catch (_) {}
 }
 
 async function api(path, options = {}, role = 'CUSTOMER') {
@@ -270,6 +297,26 @@ function setupAuthForms() {
   const userLogoutBtn = document.getElementById('userLogoutBtn');
   if (userLogoutBtn) {
     userLogoutBtn.addEventListener('click', () => clearSession());
+  }
+
+  const topupBtn = document.getElementById('topupSubmitBtn');
+  if (topupBtn) {
+    topupBtn.addEventListener('click', async () => {
+      const msg = document.getElementById('topupMsg');
+      try {
+        const amount_lyd = Number(document.getElementById('topupAmount').value || 0);
+        const method = document.getElementById('topupMethod').value;
+        const reference = document.getElementById('topupRef').value.trim();
+        const data = await api('/payments/wallet/topup', {
+          method: 'POST',
+          body: JSON.stringify({ amount_lyd, method, reference }),
+        });
+        msg.textContent = data.message;
+        document.getElementById('topupAmount').value = '';
+        document.getElementById('topupRef').value = '';
+        await loadWallet();
+      } catch (err) { msg.textContent = err.message; }
+    });
   }
 
   const ownerLoginBtn = document.getElementById('ownerLoginBtn');

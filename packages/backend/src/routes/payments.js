@@ -93,4 +93,52 @@ router.post('/webhook/:provider', (req, res) => {
   res.json({ ok: true, transaction: tx });
 });
 
+// In-App User Wallet (Customer / Courier)
+router.get('/wallet', authenticate, (req, res) => {
+  if (!Array.isArray(db.data.wallet_transactions)) db.data.wallet_transactions = [];
+  const user = db.data.users.find((u) => u.id === req.user.sub);
+  const txs = db.data.wallet_transactions
+    .filter((t) => t.user_id === req.user.sub)
+    .slice(-20)
+    .reverse();
+
+  res.json({
+    balance_lyd: round2(Number(user?.wallet_balance_lyd || 0)),
+    currency: 'LYD',
+    transactions: txs,
+  });
+});
+
+router.post('/wallet/topup', authenticate, (req, res) => {
+  const { amount_lyd, method = 'ONEPAY', reference = '' } = req.body;
+  const amount = round2(Number(amount_lyd || 0));
+  if (!amount || amount <= 0) {
+    return res.status(400).json({ error: 'أدخل مبلغ شحن صحيح (أكبر من 0)' });
+  }
+  const user = db.data.users.find((u) => u.id === req.user.sub);
+  if (!user) return res.status(404).json({ error: 'المستخدم غير موجود' });
+
+  if (!Array.isArray(db.data.wallet_transactions)) db.data.wallet_transactions = [];
+  const tx = {
+    id: genId('wtx'),
+    user_id: user.id,
+    type: 'TOPUP',
+    method,
+    amount_lyd: amount,
+    reference: reference || `TOP-${crypto.randomBytes(3).toString('hex').toUpperCase()}`,
+    status: 'PENDING_CONFIRM',
+    description_ar: `طلب شحن رصيد عبر ${method}`,
+    created_at: new Date().toISOString(),
+  };
+  db.data.wallet_transactions.push(tx);
+  db.commit();
+
+  res.status(201).json({
+    ok: true,
+    transaction: tx,
+    balance_lyd: round2(Number(user.wallet_balance_lyd || 0)),
+    message: `تم تسجيل طلب شحن ${amount.toFixed(2)} د.ل بمرجع ${tx.reference} — يُضاف لرصيدك فور تأكيد الإدارة.`,
+  });
+});
+
 module.exports = router;
